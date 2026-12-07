@@ -1,0 +1,12 @@
+create table profiles(id uuid primary key references auth.users on delete cascade,full_name text,household_name text,avatar_url text,default_location text default 'Refrigerator',units text default 'metric',reminder_days int[] default '{7,3,1,0}',created_at timestamptz default now());
+create table products(id uuid primary key default gen_random_uuid(),user_id uuid not null references auth.users on delete cascade default auth.uid(),name text not null,brand text,category text,barcode text,image_url text,created_at timestamptz default now());
+create table product_batches(id uuid primary key default gen_random_uuid(),user_id uuid not null references auth.users on delete cascade default auth.uid(),product_id uuid not null references products on delete cascade,expiry_date date not null,manufacture_date date,purchase_date date,quantity numeric not null check(quantity>0),unit text default 'pieces',location text default 'Refrigerator',price numeric,status text default 'active' check(status in('active','consumed','expired','discarded')),consumed_at timestamptz,created_at timestamptz default now());
+create table notifications(id uuid primary key default gen_random_uuid(),user_id uuid not null references auth.users on delete cascade default auth.uid(),batch_id uuid references product_batches on delete cascade,kind text not null,message text,is_read boolean default false,created_at timestamptz default now());
+create table shopping_list(id uuid primary key default gen_random_uuid(),user_id uuid not null references auth.users on delete cascade default auth.uid(),name text not null,quantity numeric default 1,purchased boolean default false,created_at timestamptz default now());
+create table achievements(id uuid primary key default gen_random_uuid(),user_id uuid not null references auth.users on delete cascade default auth.uid(),code text not null,earned_at timestamptz default now(),unique(user_id,code));
+create index on product_batches(user_id,expiry_date);create index on products(user_id,barcode);
+do $$ declare t text; begin foreach t in array array['products','product_batches','notifications','shopping_list','achievements'] loop
+ execute format('alter table %I enable row level security',t);
+ execute format('create policy "own rows" on %I for all using(user_id=auth.uid()) with check(user_id=auth.uid())',t);end loop;end $$;
+alter table profiles enable row level security;
+create policy "own profile" on profiles for all using(id=auth.uid()) with check(id=auth.uid());
