@@ -3,20 +3,22 @@ import {useNavigate,useSearchParams} from 'react-router-dom'
 import {ScanLine,ImagePlus,PenLine} from 'lucide-react'
 import {useInventory} from '../hooks/useInventory'
 import {useAuth} from '../hooks/useAuth'
+import ScanPanel from '../components/ScanFlow'
 import {uploadImage} from '../lib/upload'
-const tabs=[['barcode',ScanLine,'Scan Barcode'],['image',ImagePlus,'AI Image'],['manual',PenLine,'Manual']]
+const tabs=[['barcode',ScanLine,'Smart Scan'],['manual',PenLine,'Manual']]
 const units=['pieces','packets','kg','g','litres','ml'], places=['Refrigerator','Freezer','Kitchen Shelf','Pantry','Other']
 const F=({label,error,children})=><label className="block text-sm font-medium">{label}{children}{error&&<span className="text-xs text-red-600">{error}</span>}</label>
 const inp="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-fresh"
-export default function AddProduct(){const [sp,setSp]=useSearchParams(),m=sp.get('m')||'manual',nav=useNavigate(),{add}=useInventory(),{user}=useAuth(),[file,setFile]=useState(null)
+export default function AddProduct(){const [sp,setSp]=useSearchParams(),m=sp.get('m')==='manual'?'manual':'barcode',nav=useNavigate(),{add}=useInventory(),{user}=useAuth(),[file,setFile]=useState(null),[off,setOff]=useState(null),[info,setInfo]=useState(null)
  const [f,setF]=useState({name:'',brand:'',category:'',expiry_date:'',purchase_date:new Date().toISOString().slice(0,10),quantity:1,unit:'pieces',location:'Refrigerator',price:'',barcode:''})
  const [err,setErr]=useState({}),[busy,setBusy]=useState(false),set=k=>e=>setF({...f,[k]:e.target.value})
  const submit=async e=>{e.preventDefault();if(busy)return
   const x={};if(!f.name.trim())x.name='Name is required';if(!f.expiry_date)x.expiry_date='Expiry date is required';if(!(+f.quantity>0))x.quantity='Must be above 0'
-  setErr(x);if(Object.keys(x).length)return;setBusy(true);let image_url=null;if(file){const u=await uploadImage(file,user.id);if(u.error){setBusy(false);return setErr({form:u.error})}image_url=u.url}const r=await add({...f,image_url,quantity:+f.quantity,price:f.price?+f.price:null});setBusy(false);if(r.error)return setErr({form:r.error});nav('/inventory')}
+  setErr(x);if(Object.keys(x).length)return;setBusy(true);let image_url=null;if(file){const u=await uploadImage(file,user.id);if(u.error){setBusy(false);return setErr({form:u.error})}image_url=u.url}else image_url=off;const r=await add({...f,image_url,quantity:+f.quantity,price:f.price?+f.price:null});setBusy(false);if(r.error)return setErr({form:r.error});nav('/inventory')}
  return <div className="max-w-2xl space-y-6"><h1 className="text-2xl font-bold">Add Product</h1>
-  <div role="tablist" className="grid grid-cols-3 gap-2 bg-slate-100 p-1 rounded-2xl">{tabs.map(([k,I,l])=><button key={k} role="tab" aria-selected={m===k} onClick={()=>setSp({m:k})} className={`flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium ${m===k?'bg-white shadow-sm text-forest':'text-slate-600'}`}><I size={16}/>{l}</button>)}</div>
-  {m!=='manual'&&<div className="bg-mint/60 border border-green-200 rounded-2xl p-4 text-sm">{m==='barcode'?'Barcode scanning + Open Food Facts lookup arrives in Phase 4.':'AI expiry-date reading via a secure backend arrives in Phase 5.'} Use the manual form below meanwhile.</div>}
+  <div role="tablist" className="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-2xl">{tabs.map(([k,I,l])=><button key={k} role="tab" aria-selected={m===k} onClick={()=>setSp({m:k})} className={`flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium ${m===k?'bg-white shadow-sm text-forest':'text-slate-600'}`}><I size={16}/>{l}</button>)}</div>
+  {m==='barcode'&&<ScanPanel onDone={r=>{setF(x=>({...x,barcode:r.barcode||x.barcode,name:r.name||x.name,brand:r.brand||x.brand,category:r.category||x.category,expiry_date:r.expiry_date||x.expiry_date}));setOff(r.image_url||null);setInfo(r.info)}}/>}
+  {info&&<div role="status" className={`rounded-2xl border p-4 text-sm space-y-1 ${info.warn?'bg-amber-50 border-amber-200 text-amber-800':'bg-mint/60 border-green-200 text-forest'}`}><p className="font-semibold">Confirm the details below before saving</p>{info.lines.map((l,i)=><p key={i}>{l}</p>)}</div>}
   <form onSubmit={submit} className="bg-white border border-slate-200 rounded-2xl p-5 grid sm:grid-cols-2 gap-4" noValidate>
    <F label="Product name *" error={err.name}><input className={inp} value={f.name} onChange={set('name')}/></F>
    <F label="Brand"><input className={inp} value={f.brand} onChange={set('brand')}/></F>
