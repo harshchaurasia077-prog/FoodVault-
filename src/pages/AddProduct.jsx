@@ -2,16 +2,18 @@ import {useState} from 'react'
 import {useNavigate,useSearchParams} from 'react-router-dom'
 import {ScanLine,ImagePlus,PenLine} from 'lucide-react'
 import {useInventory} from '../hooks/useInventory'
+import {useAuth} from '../hooks/useAuth'
+import {uploadImage} from '../lib/upload'
 const tabs=[['barcode',ScanLine,'Scan Barcode'],['image',ImagePlus,'AI Image'],['manual',PenLine,'Manual']]
 const units=['pieces','packets','kg','g','litres','ml'], places=['Refrigerator','Freezer','Kitchen Shelf','Pantry','Other']
 const F=({label,error,children})=><label className="block text-sm font-medium">{label}{children}{error&&<span className="text-xs text-red-600">{error}</span>}</label>
 const inp="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-fresh"
-export default function AddProduct(){const [sp,setSp]=useSearchParams(),m=sp.get('m')||'manual',nav=useNavigate(),{add}=useInventory()
+export default function AddProduct(){const [sp,setSp]=useSearchParams(),m=sp.get('m')||'manual',nav=useNavigate(),{add}=useInventory(),{user}=useAuth(),[file,setFile]=useState(null)
  const [f,setF]=useState({name:'',brand:'',category:'',expiry_date:'',purchase_date:new Date().toISOString().slice(0,10),quantity:1,unit:'pieces',location:'Refrigerator',price:'',barcode:''})
  const [err,setErr]=useState({}),[busy,setBusy]=useState(false),set=k=>e=>setF({...f,[k]:e.target.value})
  const submit=async e=>{e.preventDefault();if(busy)return
   const x={};if(!f.name.trim())x.name='Name is required';if(!f.expiry_date)x.expiry_date='Expiry date is required';if(!(+f.quantity>0))x.quantity='Must be above 0'
-  setErr(x);if(Object.keys(x).length)return;setBusy(true);const r=await add({...f,quantity:+f.quantity,price:f.price?+f.price:null});setBusy(false);if(r.error)return setErr({form:r.error});nav('/inventory')}
+  setErr(x);if(Object.keys(x).length)return;setBusy(true);let image_url=null;if(file){const u=await uploadImage(file,user.id);if(u.error){setBusy(false);return setErr({form:u.error})}image_url=u.url}const r=await add({...f,image_url,quantity:+f.quantity,price:f.price?+f.price:null});setBusy(false);if(r.error)return setErr({form:r.error});nav('/inventory')}
  return <div className="max-w-2xl space-y-6"><h1 className="text-2xl font-bold">Add Product</h1>
   <div role="tablist" className="grid grid-cols-3 gap-2 bg-slate-100 p-1 rounded-2xl">{tabs.map(([k,I,l])=><button key={k} role="tab" aria-selected={m===k} onClick={()=>setSp({m:k})} className={`flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium ${m===k?'bg-white shadow-sm text-forest':'text-slate-600'}`}><I size={16}/>{l}</button>)}</div>
   {m!=='manual'&&<div className="bg-mint/60 border border-green-200 rounded-2xl p-4 text-sm">{m==='barcode'?'Barcode scanning + Open Food Facts lookup arrives in Phase 4.':'AI expiry-date reading via a secure backend arrives in Phase 5.'} Use the manual form below meanwhile.</div>}
@@ -26,5 +28,6 @@ export default function AddProduct(){const [sp,setSp]=useSearchParams(),m=sp.get
    <F label="Storage location"><select className={inp} value={f.location} onChange={set('location')}>{places.map(u=><option key={u}>{u}</option>)}</select></F>
    <F label="Price (optional)"><input type="number" step="any" className={inp} value={f.price} onChange={set('price')}/></F>
    <F label="Barcode (optional)"><input className={inp} value={f.barcode} onChange={set('barcode')}/></F>
+   <F label="Product image (optional)"><input type="file" accept="image/*" className={inp} onChange={e=>setFile(e.target.files[0]||null)}/></F>
    {err.form&&<p role="alert" className="sm:col-span-2 text-sm text-red-600">Could not save: {err.form}</p>}
    <button disabled={busy} className="sm:col-span-2 bg-forest hover:bg-fresh text-white font-medium py-3 rounded-xl transition-colors disabled:opacity-60">{busy?'Saving…':'Save Product'}</button></form></div>}
